@@ -11,24 +11,36 @@ class LoopGenerator(ExerciseGenerator):
         # Initialize the template generator
         self.template_generator = TemplateGenerator()
     
-    def generate_exercise(self, pattern: str = "random") -> Dict[str, Any]:
-        """Generate a loop exercise with the specified pattern"""
-        if pattern == "random":
-            pattern = random.choice(["basic_for", "accumulation", "nested_loops"])
+    # def generate_exercise(self, pattern: str = "random") -> Dict[str, Any]:
+    #     """Generate a loop exercise with the specified pattern"""
+    #     if pattern == "random":
+    #         pattern = random.choice(["basic_for", "accumulation", "nested_loops"])
         
-        # Try to use the template generator first for dynamic generation
+    #     # Try to use the template generator first for dynamic generation
+    #     try:
+    #         return self.template_generator.generate_from_template(pattern)
+    #     except ValueError:
+    #         # Fall back to original methods if template not available
+    #         if pattern == "basic_for":
+    #             return self._generate_basic_for()
+    #         elif pattern == "accumulation":
+    #             return self._generate_accumulation()
+    #         elif pattern == "nested_loops":
+    #             return self._generate_nested_loops()
+    #         else:
+    #             raise ValueError(f"Unknown pattern: {pattern}")
+    
+    #Generate a loop exercise with the specified pattern
+    def generate_exercise(self, pattern: str = "random") -> Dict[str, Any]:
+        # If random is requested, choose from available templates
+        if pattern == "random" and hasattr(self.template_generator, 'templates') and self.template_generator.templates:
+            pattern = random.choice(list(self.template_generator.templates.keys()))
+        
+        # Generate from template
         try:
             return self.template_generator.generate_from_template(pattern)
-        except ValueError:
-            # Fall back to original methods if template not available
-            if pattern == "basic_for":
-                return self._generate_basic_for()
-            elif pattern == "accumulation":
-                return self._generate_accumulation()
-            elif pattern == "nested_loops":
-                return self._generate_nested_loops()
-            else:
-                raise ValueError(f"Unknown pattern: {pattern}")
+        except ValueError as e:
+            raise ValueError(f"Unknown pattern: {pattern}")
     
 
     
