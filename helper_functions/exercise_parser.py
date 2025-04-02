@@ -279,14 +279,28 @@ def identify_potential_blanks(code: str) -> List[Dict[str, Any]]:
         return blank_options
 
 def parse_directory(directory_path: str) -> List[Dict[str, Any]]:
-    # Parse all Python files in a directory into templates.
+    #Parse all Python files in a directory into templates.    
     templates = []
     
-    for filename in os.listdir(directory_path):
-        if filename.endswith(".txt") or filename.endswith(".py"):
-            file_path = os.path.join(directory_path, filename)
-            template = parse_python_file(file_path)
-            templates.append(template)
+    # Get all files that end with .txt or .py
+    files = [f for f in os.listdir(directory_path) 
+             if f.endswith(".txt") or f.endswith(".py")]
+    
+    # Sort files numerically if they start with numbers
+    def get_file_number(filename):
+        # Extract the number from the beginning of the filename
+        match = re.match(r'^(\d+)', filename)
+        if match:
+            return int(match.group(1))
+        return float('inf')  # Files without numbers come last
+    
+    # Sort files based on their numbers
+    files.sort(key=get_file_number)
+    
+    for filename in files:
+        file_path = os.path.join(directory_path, filename)
+        template = parse_python_file(file_path)
+        templates.append(template)
     
     return templates
 
