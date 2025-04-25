@@ -1,4 +1,4 @@
-# helper_functions/difficulty_analyzer.py
+# helper_functions/simplified_difficulty_analyzer.py
 import math
 from typing import Dict, List, Any
 
@@ -12,7 +12,7 @@ def calculate_blank_difficulty(blank_type: str, context: Dict = None) -> float:
         # Variable-related (moderate)
         "variable_name": 2,      # i, total, count, etc.
         "loop_variable": 2,      # Variables used in loops
-        "iterable": 2,            #List/range being iterated
+        "iterable": 2,           # List/range being iterated
         
         # Operators (moderate)
         "operator": 2,           # +, -, *, /, %
@@ -33,15 +33,13 @@ def calculate_blank_difficulty(blank_type: str, context: Dict = None) -> float:
     # Default to medium difficulty if type not recognized
     base_score = difficulty_scores.get(blank_type, 3)
     
-    
     return base_score
 
 def calculate_exercise_difficulty(blanks_metadata: List[Dict[str, Any]]) -> Dict[str, Any]:
     if not blanks_metadata:
         return {
             "score": 1.0,
-            "level": "Very Easy",
-            "explanation": "No blanks to fill in."
+            "level": "Very Easy"
         }
     
     # Calculate difficulty for each blank
@@ -51,14 +49,10 @@ def calculate_exercise_difficulty(blanks_metadata: List[Dict[str, Any]]) -> Dict
             blank["type"], 
             blank.get("context", {})
         )
-        blank_difficulties.append({
-            "blank_id": blank.get("id", "unknown"),
-            "type": blank["type"],
-            "difficulty": difficulty
-        })
+        blank_difficulties.append(difficulty)
     
     # Calculate overall exercise difficulty
-    total_difficulty = sum(item["difficulty"] for item in blank_difficulties)
+    total_difficulty = sum(blank_difficulties)
     avg_difficulty = total_difficulty / len(blank_difficulties)
     
     # Apply a scaling factor based on number of blanks
@@ -81,36 +75,17 @@ def calculate_exercise_difficulty(blanks_metadata: List[Dict[str, Any]]) -> Dict
     else:
         level = "Very Hard"
     
-    # Create explanation of difficulty factors
-    explanation = []
-    explanation.append(f"Exercise has {blank_count} blank(s) to fill in.")
-    
-    # Group blanks by type for the explanation
-    blank_types = {}
-    for item in blank_difficulties:
-        blank_type = item["type"]
-        if blank_type not in blank_types:
-            blank_types[blank_type] = 0
-        blank_types[blank_type] += 1
-    
-    for blank_type, count in blank_types.items():
-        explanation.append(f"- {count} {blank_type} blank(s)")
-    
     return {
         "score": final_score,
-        "level": level,
-        "explanation": explanation,
-        "blank_details": blank_difficulties
+        "level": level
     }
 
 def analyze_exercise(exercise: Dict[str, Any]) -> Dict[str, Any]:
-
     # Extract or create metadata about blanks
     blanks_metadata = exercise.get("blanks_metadata", [])
     
     # if metadata doesn't exist yet, try to create it from the blanks
     if not blanks_metadata and "blanks" in exercise:
-        # to determine blank types based on your existing code
         blanks_metadata = []
         for i, blank in enumerate(exercise["blanks"]):
             blanks_metadata.append({
