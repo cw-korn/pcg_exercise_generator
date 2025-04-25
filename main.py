@@ -4,7 +4,7 @@ from data_structures.user_profile import UserProfile
 from helper_functions.formatters import format_progress_report
 import random 
 import os 
-from helper_functions.exercise_parser import parse_directory, save_templates
+
 def display_user_progress(user_profile: UserProfile):
     # Display the user's progress
     progress_report = format_progress_report(user_profile.username, user_profile.skills)
@@ -12,27 +12,31 @@ def display_user_progress(user_profile: UserProfile):
 
 
 def run_interactive_demo():
-    
-    #Run an interactive demo for the exercise generator with user profiles
+    """Run an interactive demo for the exercise generator with user profiles"""
     
     generator = LoopGenerator()
-    if not os.path.exists("parsed_templates.json"):
-        print("No template file found. Parsing exercise examples...")
-        templates = parse_directory("exercise_examples")
-        save_templates(templates, "parsed_templates.json")
-        print(f"Created template file with {len(templates)} exercises")
     
-    # Load the parsed templates
-    print("Loading exercise templates...")
-    parsed_patterns = generator.template_generator.load_parsed_templates("parsed_templates.json")
+    # Initialize templates - this is the new way to load templates
+    print("Initializing exercise templates...")
+    generator.initialize_templates("exercise_examples", "enhanced_templates.json")
+    
+    # Get the available patterns from the template generator
+    parsed_patterns = list(generator.template_generator.templates.keys())
     print(f"Loaded {len(parsed_patterns)} exercise templates")   
     
     # Create a map of exercise names for the menu
     exercise_map = {}
     for i, pattern in enumerate(parsed_patterns):
-        # Get the exercise title from the template
-        exercise = generator.template_generator.generate_from_template(pattern)
-        exercise_map[str(i+1)] = (pattern, exercise['title'])
+        # Generate an exercise to get the title
+        try:
+            exercise = generator.generate_exercise(pattern)
+            title = exercise['title']
+            if '(' in title:  # Remove difficulty level from title for menu
+                title = title.split('(')[0].strip()
+            exercise_map[str(i+1)] = (pattern, title)
+        except Exception as e:
+            print(f"Error generating exercise for pattern {pattern}: {e}")
+            exercise_map[str(i+1)] = (pattern, f"Exercise {i+1}")
     
     print("\nPYTHON LOOP EXERCISE GENERATOR")
     print("=" * 50)
@@ -74,7 +78,27 @@ def run_interactive_demo():
             print(f"Invalid choice. Please enter a number between 1 and {len(exercise_map) + 1}, 'progress', or 'quit'.")
             continue
         
-        exercise = generator.generate_exercise(pattern)
+        # Allow user to select difficulty
+        print("\nSelect difficulty level:")
+        print("  1. Easy")
+        print("  2. Medium")
+        print("  3. Hard")
+        print("  4. Random (default)")
+        
+        diff_choice = input("Enter difficulty (1-4): ").strip()
+        if diff_choice in ["1", "2", "3"]:
+            difficulty = int(diff_choice)
+        else:
+            # Random difficulty
+            difficulty = random.choice([1, 2, 3])
+            print(f"Using random difficulty: {difficulty}")
+        
+        # Generate exercise with selected difficulty - now passing the difficulty parameter
+        try:
+            exercise = generator.generate_exercise(pattern, difficulty)
+        except Exception as e:
+            print(f"Error generating exercise: {e}")
+            continue
         
         print(generator.format_exercise(exercise))
         

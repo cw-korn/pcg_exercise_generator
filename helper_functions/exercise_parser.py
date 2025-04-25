@@ -1,10 +1,10 @@
-#helper_functions/exercise_parser.py
+# helper_functions/enhanced_exercise_parser.py
 import re
 import os
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Tuple
 
 def parse_python_file(file_path: str) -> Dict[str, Any]:
-    # Parse a Python file containing an exercise into a template. The function will analyze the code and identify potential blank spots.
+    # Parse a Python file into a template and identify blanks.
     with open(file_path, 'r') as f:
         code = f.read()
     
@@ -16,270 +16,489 @@ def parse_python_file(file_path: str) -> Dict[str, Any]:
         "variations": []
     }
     
-    # Identify potential blank spots
+    # Identify potential blank spots with enhanced context awareness
     blank_options = identify_potential_blanks(code)
     template["blank_options"] = blank_options
     
     return template
 
 def extract_title(file_path: str) -> str:
-    # Extract a title from the file name.
+    """Extract a title from the file name."""
     base_name = os.path.basename(file_path)
     name_without_ext = os.path.splitext(base_name)[0]
     # Convert snake_case to Title Case
     title = ' '.join(word.capitalize() for word in name_without_ext.split('_'))
     return f"{title} Exercise"
 
-def identify_potential_blanks(code: str) -> List[Dict[str, Any]]:
-    # Analyze code and identify potential places for blanks. Returns a list of blank options.
-    blank_options = []
+def is_within_string_literal(code: str, position: int) -> bool:
+    # Check if a character position in code is inside a string literal.
+    # Count quotes before this position
+    single_quotes = 0
+    double_quotes = 0
+    escape_active = False
     
-    # Look for for loops
-    for_loop_matches = re.finditer(r'for\s+(\w+)\s+in\s+(.+?):', code)
-    for i, match in enumerate(for_loop_matches):
-        full_match = match.group(0)
-        var_name = match.group(1)
-        iterable = match.group(2)
-        
-        # Add blank option for loop syntax
-        blank_options.append({
-            "name": f"syntax_{i+1}",
-            "blanks": {
-                f"loop_syntax_{i+1}": (f"for {var_name} in", f"_____ {var_name} _____")
-            },
-            "answers": ["for", "in"],
-            "difficulty": 1,
-            "concepts": ["loop syntax", "for loops"]
-        })
-        
-        # Add blank option for the variable name
-        blank_options.append({
-            "name": f"loop_variable_{i+1}",
-            "blanks": {
-                f"loop_variable_{i+1}": (f"for {var_name}", f"for _____")
-            },
-            "answers": [var_name],
-            "difficulty": 1,
-            "concepts": ["variable naming", "loop variables"]
-        })
-        
-        # Add blank option for iterable
-        if "range" in iterable:
-            range_match = re.search(r'range\((.*?)\)', iterable)
-            if range_match:
-                range_params = range_match.group(1)
-                if ',' in range_params:
-                    blank_options.append({
-                        "name": f"range_params_{i+1}",
-                        "blanks": {
-                            f"range_params_{i+1}": (f"range({range_params})", f"range(_____, _____)")
-                        },
-                        "answers": range_params.split(', '),
-                        "difficulty": 2,
-                        "concepts": ["range function", "parameters"]
-                    })
-                else:
-                    blank_options.append({
-                        "name": f"range_params_{i+1}",
-                        "blanks": {
-                            f"range_params_{i+1}": (f"range({range_params})", f"range(_____)")
-                        },
-                        "answers": [range_params],
-                        "difficulty": 1,
-                        "concepts": ["range function", "parameters"]
-                    })
-        
-        # If iterable is a variable name (not a function call), blank that too
-        elif not ('(' in iterable or '[' in iterable):
-            blank_options.append({
-                "name": f"iterable_{i+1}",
-                "blanks": {
-                    f"iterable_{i+1}": (f"in {iterable}", f"in _____")
-                },
-                "answers": [iterable],
-                "difficulty": 1,
-                "concepts": ["iterable", "loop syntax"]
-            })
-    
-    # Look for if conditions
-    if_matches = re.finditer(r'if\s+(.*?):', code)
-    for i, match in enumerate(if_matches):
-        condition = match.group(1)
-        
-        # Add blank for the condition
-        blank_options.append({
-            "name": f"if_condition_{i+1}",
-            "blanks": {
-                f"if_condition_{i+1}": (f"if {condition}", f"if _____")
-            },
-            "answers": [condition],
-            "difficulty": 2,
-            "concepts": ["conditional logic", "boolean expressions"]
-        })
-        
-        # Add blank for comparison operators
-        comparison_matches = re.finditer(r'([<>=!]+)', condition)
-        for j, comp_match in enumerate(comparison_matches):
-            operator = comp_match.group(1)
-            if operator in ['==', '!=', '<', '>', '<=', '>=']:
-                operator_with_context = condition
-                blanked_condition = condition.replace(operator, "_____")
-                blank_options.append({
-                    "name": f"comparison_operator_{i+1}_{j+1}",
-                    "blanks": {
-                        f"comparison_operator_{i+1}_{j+1}": (f"if {operator_with_context}", f"if {blanked_condition}")
-                    },
-                    "answers": [operator],
-                    "difficulty": 2,
-                    "concepts": ["comparison operators", "conditional logic"]
-                })
-    
-    # Look for list methods (append, extend, etc.)
-    list_method_matches = re.finditer(r'(\w+)\.(\w+)\((.*?)\)', code)
-    for i, match in enumerate(list_method_matches):
-        obj_name = match.group(1)
-        method = match.group(2)
-        args = match.group(3)
-        
-        if method in ['append', 'extend', 'insert', 'remove', 'pop', 'clear', 'index', 'count', 'sort', 'reverse']:
-            # Add blank for the method name
-            blank_options.append({
-                "name": f"list_method_{i+1}",
-                "blanks": {
-                    f"list_method_{i+1}": (f"{obj_name}.{method}", f"{obj_name}._____")
-                },
-                "answers": [method],
-                "difficulty": 2,
-                "concepts": ["list methods", "object methods"]
-            })
-    
-    # Look for assignment operations (accumulation patterns)
-    acc_matches = re.finditer(r'(\w+)\s*([\+\-\*\/]?=)\s*(.+)', code)
-    for i, match in enumerate(acc_matches):
-        var_name = match.group(1)
-        operator = match.group(2)
-        expression = match.group(3)
-        
-        if operator != "=" and not operator.startswith("="):  # It's an accumulation operator
-            blank_options.append({
-                "name": f"accumulation_{i+1}",
-                "blanks": {
-                    f"accumulation_{i+1}": (f"{var_name} {operator}", f"{var_name} _____")
-                },
-                "answers": [operator],
-                "difficulty": 2,
-                "concepts": ["operators", "accumulation pattern"]
-            })
-        else:
-            # Simple assignment - blank the right side if it's a simple value
-            if re.match(r'^[0-9]+$', expression.strip()):  # It's a number
-                blank_options.append({
-                    "name": f"assignment_{i+1}",
-                    "blanks": {
-                        f"assignment_{i+1}": (f"{var_name} = {expression}", f"{var_name} = _____")
-                    },
-                    "answers": [expression.strip()],
-                    "difficulty": 1,
-                    "concepts": ["variable assignment", "initialization"]
-                })
-            elif re.match(r'^".*?"$', expression.strip()) or re.match(r"^'.*?'$", expression.strip()):  # It's a string
-                blank_options.append({
-                    "name": f"assignment_{i+1}",
-                    "blanks": {
-                        f"assignment_{i+1}": (f"{var_name} = {expression}", f"{var_name} = _____")
-                    },
-                    "answers": [expression.strip()],
-                    "difficulty": 1,
-                    "concepts": ["variable assignment", "string literals"]
-                })
-            elif expression.strip() in ["[]", "{}", "()"]:  # Empty container
-                blank_options.append({
-                    "name": f"empty_container_{i+1}",
-                    "blanks": {
-                        f"empty_container_{i+1}": (f"{var_name} = {expression}", f"{var_name} = _____")
-                    },
-                    "answers": [expression.strip()],
-                    "difficulty": 1,
-                    "concepts": ["empty containers", "initialization"]
-                })
-    
-    # Look for print statements
-    print_matches = re.finditer(r'print\((.*?)\)', code)
-    for i, match in enumerate(print_matches):
-        print_arg = match.group(1)
-        
-        # Look for variables within the print argument
-        var_in_print = re.finditer(r'(?<![\'"])(\b\w+\b)(?![\'"])', print_arg)
-        var_blanks_added = False
-        
-        for j, var_match in enumerate(var_in_print):
-            var_name = var_match.group(1)
-            # Skip common words that aren't likely to be variables
-            if var_name in ['print', 'if', 'else', 'for', 'while', 'in', 'and', 'or', 'not', 'True', 'False', 'None']:
-                continue
-                
-            # Create a blank for just this variable in the print statement
-            original_arg = print_arg
-            blanked_arg = print_arg.replace(var_name, "_____")
+    for i in range(position):
+        char = code[i]
+        if escape_active:
+            escape_active = False
+            continue
             
-            blank_options.append({
-                "name": f"print_var_{i+1}_{j+1}",
+        if char == '\\':
+            escape_active = True
+        elif char == "'":
+            if double_quotes % 2 == 0:  # Not inside double quotes
+                single_quotes += 1
+        elif char == '"':
+            if single_quotes % 2 == 0:  # Not inside single quotes
+                double_quotes += 1
+    
+    # If either quote type has an odd count, we're inside a string
+    return (single_quotes % 2 == 1) or (double_quotes % 2 == 1)
+
+def detect_context(code: str, position: int) -> Dict[str, Any]:
+    # Detect syntactic and semantic context of a code element.
+    context = {
+        "in_string_literal": False,
+        "in_comment": False,
+        "in_print_statement": False,
+        "is_output_string": False,
+        "in_loop_body": False,
+        "in_condition": False,
+        "indentation_level": 0
+    }
+    
+    # Check if within string literal
+    context["in_string_literal"] = is_within_string_literal(code, position)
+    
+    # Get the line containing this position
+    line_start = code.rfind('\n', 0, position) + 1
+    line_end = code.find('\n', position)
+    if line_end == -1:
+        line_end = len(code)
+    line = code[line_start:line_end]
+    
+    # Check indentation level
+    leading_spaces = len(line) - len(line.lstrip())
+    context["indentation_level"] = leading_spaces
+    
+    # Check if in a comment
+    line_prefix = line[:position - line_start]
+    context["in_comment"] = '#' in line_prefix
+    
+    # Check if in a print statement
+    print_match = re.search(r'print\s*\(', line_prefix)
+    context["in_print_statement"] = print_match is not None
+    
+    # Check if it's an output string in a print statement
+    if context["in_print_statement"] and context["in_string_literal"]:
+        # Look for the element to determine if it's a string literal
+        next_quote = code.find('"', position)
+        prev_quote = code.rfind('"', 0, position)
+        if next_quote > 0 and prev_quote > 0:
+            potential_string = code[prev_quote:next_quote+1]
+            if re.match(r'^"[^"]*"$', potential_string) or re.match(r'^\'[^\']*\'$', potential_string):
+                context["is_output_string"] = True
+    
+    # Check if in a loop body or condition based on indentation and previous lines
+    if context["indentation_level"] > 0:
+        # Look for the parent line (with less indentation)
+        parent_line_end = line_start - 1
+        while parent_line_end >= 0:
+            parent_line_start = code.rfind('\n', 0, parent_line_end) + 1
+            if parent_line_start < 0:
+                parent_line_start = 0
+            
+            parent_line = code[parent_line_start:parent_line_end]
+            parent_indent = len(parent_line) - len(parent_line.lstrip())
+            
+            if parent_indent < context["indentation_level"]:
+                # Found a line with less indentation - check if it's a loop or condition
+                if re.search(r'for\s+.*\s+in\s+.*:', parent_line) or re.search(r'while\s+.*:', parent_line):
+                    context["in_loop_body"] = True
+                if re.search(r'if\s+.*:', parent_line) or re.search(r'else\s*:', parent_line) or re.search(r'elif\s+.*:', parent_line):
+                    context["in_condition"] = True
+                break
+            
+            parent_line_end = parent_line_start - 1
+    
+    return context
+
+def is_appropriate_blank_candidate(element: str, context: Dict[str, Any]) -> bool:
+    # Decide if a code element is a good blank candidate.
+    # Avoid string literals in print statements (output messages)
+    if context["is_output_string"]:
+        return False
+    
+    # Avoid comments
+    if context["in_comment"]:
+        return False
+    
+    # Avoid regular string literals (not part of f-strings)
+    if context["in_string_literal"] and not ('{' in element and '}' in element):
+        return False
+    
+    # Avoid common punctuation and syntax elements
+    if element in [".", ",", ":", ";", "(", ")", "[", "]", "{", "}"]:
+        return False
+    
+    # Avoid Python keywords that wouldn't be educational
+    if element in ["True", "False", "None"]:
+        return False
+    
+    return True
+
+def calculate_blank_difficulty(element: str, context: Dict[str, Any]) -> int:
+    # Estimate the difficulty level of a code element.
+    # Basic keywords
+    if element in ["for", "in", "while"]:
+        return 1  # Very Easy
+    
+    if element in ["if", "else", "elif", "break", "continue", "return"]:
+        return 1  # Very Easy
+    
+    # Basic operators
+    if element in ["+", "-", "*", "/", "%"]:
+        # Operators in loop bodies are more complex
+        if context["in_loop_body"]:
+            return 3  # Moderate
+        return 2  # Easy
+    
+    # Assignment operators
+    if element in ["+=", "-=", "*=", "/=", "%="]:
+        # Accumulation in loops is more complex
+        if context["in_loop_body"]:
+            return 4  # Hard
+        return 2  # Easy
+    
+    # Comparison operators
+    if element in ["==", "!=", "<", ">", "<=", ">=", "is", "is not"]:
+        return 3  # Moderate
+    
+    # Boolean operators
+    if element in ["and", "or", "not"]:
+        return 4  # Hard
+    
+    # List methods
+    if element in ["append", "extend", "insert", "remove", "pop", "clear", "index", "count", "sort", "reverse"]:
+        return 3  # Moderate
+    
+    # Range parameters (numbers)
+    if element.isdigit():
+        # Complex ranges have higher difficulty
+        if ',' in element:
+            return 3  # Moderate
+        return 2  # Easy
+    
+    # Variable names - adjust based on context
+    if context["in_loop_body"]:
+        return 2  # Easy (variables in loop bodies)
+    elif context["in_condition"]:
+        return 3  # Moderate (variables in conditions)
+    
+    # Default - assume it's a simple variable
+    return 1  # Very Easy
+
+def determine_educational_value(element: str, context: Dict[str, Any]) -> float:
+    # Estimate the educational value of a code element.
+    # Core programming concepts have high value
+    if element in ["for", "in", "while"]:
+        return 0.7  # High value for loop syntax
+    
+    if element in ["if", "else", "elif"]:
+        return 0.7  # High value for conditional syntax
+    
+    # Operators have high value, especially in loops
+    if element in ["+", "-", "*", "/", "%", "+=", "-=", "*=", "/=", "%="]:
+        if context["in_loop_body"]:
+            return 0.9  # Very high value for operations in loops
+        return 0.7  # High value for operations
+    
+    # Comparison operators have high value in conditions
+    if element in ["==", "!=", "<", ">", "<=", ">=", "is", "is not"]:
+        return 0.8  # High value for comparisons
+    
+    # List methods have high value
+    if element in ["append", "extend", "insert", "remove", "pop"]:
+        return 0.9  # Very high value for list operations
+    
+    # Variables have medium value
+    return 0.5  # Medium value for variables and other elements
+
+def identify_potential_blanks(code: str) -> List[Dict[str, Any]]:
+    # Identify potential blanks in code with context.
+    potential_blanks = []
+    
+    # Find keywords
+    keyword_pattern = r'\b(for|in|if|else|elif|while|break|continue|return)\b'
+    for match in re.finditer(keyword_pattern, code):
+        keyword = match.group(1)
+        pos = match.start(1)
+        
+        # Check context
+        context = detect_context(code, pos)
+        
+        # Check if appropriate
+        if is_appropriate_blank_candidate(keyword, context):
+            # Get the line
+            line_start = code.rfind('\n', 0, pos) + 1
+            line_end = code.find('\n', pos)
+            if line_end == -1:
+                line_end = len(code)
+            line = code[line_start:line_end]
+            
+            # Calculate difficulty and value
+            difficulty = calculate_blank_difficulty(keyword, context)
+            educational_value = determine_educational_value(keyword, context)
+            
+            # Create blank info
+            blank_info = {
+                "name": f"keyword_{len(potential_blanks)+1}",
+                "blank_type": "keyword",
+                "element": keyword,
+                "position": pos,
+                "line": line,
                 "blanks": {
-                    f"print_var_{i+1}_{j+1}": (f"print({original_arg})", f"print({blanked_arg})")
+                    f"blank_{len(potential_blanks)+1}": (keyword, "_____")
+                },
+                "answers": [keyword],
+                "difficulty": difficulty,
+                "educational_value": educational_value,
+                "concepts": ["keywords", "syntax"],
+                "context": context
+            }
+            
+            # Add specific concepts based on keyword
+            if keyword in ["for", "in", "while"]:
+                blank_info["concepts"].append("loops")
+                blank_info["blank_type"] = "loop_syntax"
+            elif keyword in ["if", "else", "elif"]:
+                blank_info["concepts"].append("conditionals")
+                blank_info["blank_type"] = "basic_keyword"
+            
+            potential_blanks.append(blank_info)
+    
+    # Find variables
+    var_pattern = r'\b([a-zA-Z_][a-zA-Z0-9_]*)\b'
+    for match in re.finditer(var_pattern, code):
+        var_name = match.group(1)
+        pos = match.start(1)
+        
+        # Skip keywords and builtins
+        if var_name in ['for', 'if', 'else', 'elif', 'while', 'in', 'return', 
+                         'break', 'continue', 'True', 'False', 'None', 'print']:
+            continue
+        
+        # Check context
+        context = detect_context(code, pos)
+        
+        # Check if appropriate
+        if is_appropriate_blank_candidate(var_name, context):
+            # Get the line
+            line_start = code.rfind('\n', 0, pos) + 1
+            line_end = code.find('\n', pos)
+            if line_end == -1:
+                line_end = len(code)
+            line = code[line_start:line_end]
+            
+            # Calculate difficulty and value
+            difficulty = calculate_blank_difficulty(var_name, context)
+            educational_value = determine_educational_value(var_name, context)
+            
+            # Determine blank type based on context
+            blank_type = "variable_name"
+            if context["in_loop_body"]:
+                blank_type = "loop_variable"
+            
+            # Create blank info
+            blank_info = {
+                "name": f"variable_{len(potential_blanks)+1}",
+                "blank_type": blank_type,
+                "element": var_name,
+                "position": pos,
+                "line": line,
+                "blanks": {
+                    f"blank_{len(potential_blanks)+1}": (var_name, "_____")
                 },
                 "answers": [var_name],
-                "difficulty": 2,
-                "concepts": ["variables", "print statements"]
-            })
-            var_blanks_added = True
-        
-        # If we couldn't find variables, fall back to the whole print statement
-        if not var_blanks_added:
-            blank_options.append({
-                "name": f"print_stmt_{i+1}",
-                "blanks": {
-                    f"print_stmt_{i+1}": (f"print({print_arg})", f"_____")
-                },
-                "answers": [f"print({print_arg})"],
-                "difficulty": 1,
-                "concepts": ["print function", "output"]
-            })  
-            # Just the argument as blank
-            if print_arg:  # Non-empty print
-                blank_options.append({
-                    "name": f"print_arg_{i+1}",
-                    "blanks": {
-                        f"print_arg_{i+1}": (f"print({print_arg})", f"print(_____)")
-                    },
-                    "answers": [print_arg],
-                    "difficulty": 2,
-                    "concepts": ["function arguments", "print function"]
-                })
-        
-        # Look for arithmetic operations
-        arith_matches = re.finditer(r'([^=<>!])([\+\-\*\/\%])([^=])', code)
-        for i, match in enumerate(arith_matches):
-            left = match.group(1)
-            operator = match.group(2)
-            right = match.group(3)
+                "difficulty": difficulty,
+                "educational_value": educational_value,
+                "concepts": ["variables"],
+                "context": context
+            }
             
-            full_expr = f"{left}{operator}{right}"
-            blank_expr = f"{left}_____"
+            potential_blanks.append(blank_info)
+    
+    # Find operators
+    operator_pattern = r'([+\-*/]=|[+\-*/%]|==|!=|<=|>=|<|>)'
+    for match in re.finditer(operator_pattern, code):
+        operator = match.group(1)
+        pos = match.start(1)
+        
+        # Check context
+        context = detect_context(code, pos)
+        
+        # Check if appropriate
+        if is_appropriate_blank_candidate(operator, context):
+            # Get the line
+            line_start = code.rfind('\n', 0, pos) + 1
+            line_end = code.find('\n', pos)
+            if line_end == -1:
+                line_end = len(code)
+            line = code[line_start:line_end]
             
-            blank_options.append({
-                "name": f"arithmetic_{i+1}",
+            # Calculate difficulty and value
+            difficulty = calculate_blank_difficulty(operator, context)
+            educational_value = determine_educational_value(operator, context)
+            
+            # Determine blank type based on operator
+            blank_type = "operator"
+            if operator in ["==", "!=", "<", ">", "<=", ">="]:
+                blank_type = "comparison_operator"
+            elif operator in ["+=", "-=", "*=", "/=", "%="]:
+                if context["in_loop_body"]:
+                    blank_type = "accumulation"
+                else:
+                    blank_type = "assignment"
+            
+            # Create blank info
+            blank_info = {
+                "name": f"operator_{len(potential_blanks)+1}",
+                "blank_type": blank_type,
+                "element": operator,
+                "position": pos,
+                "line": line,
                 "blanks": {
-                    f"arithmetic_{i+1}": (full_expr, blank_expr)
+                    f"blank_{len(potential_blanks)+1}": (operator, "_____")
                 },
                 "answers": [operator],
-                "difficulty": 1,
-                "concepts": ["arithmetic operators", "expressions"]
-            })
+                "difficulty": difficulty,
+                "educational_value": educational_value,
+                "concepts": ["operators"],
+                "context": context
+            }
+            
+            # Add specific concepts based on operator type
+            if blank_type == "comparison_operator":
+                blank_info["concepts"].append("comparisons")
+            elif blank_type == "accumulation":
+                blank_info["concepts"].append("accumulation patterns")
+            
+            potential_blanks.append(blank_info)
+    
+    # Find range parameters
+    range_pattern = r'range\((.*?)\)'
+    for match in re.finditer(range_pattern, code):
+        range_params = match.group(1)
+        params_start = match.start(1)
         
-        return blank_options
+        # Split by commas but handle nested function calls
+        param_parts = []
+        current_part = ""
+        paren_level = 0
+        
+        for char in range_params:
+            if char == ',' and paren_level == 0:
+                param_parts.append(current_part.strip())
+                current_part = ""
+            else:
+                current_part += char
+                if char == '(':
+                    paren_level += 1
+                elif char == ')':
+                    paren_level = max(0, paren_level - 1)
+        
+        if current_part:
+            param_parts.append(current_part.strip())
+        
+        # Process each parameter
+        for i, param in enumerate(param_parts):
+            # Find position of this parameter in the code
+            param_pos = params_start + range_params.find(param)
+            
+            # Check context
+            context = detect_context(code, param_pos)
+            
+            # Check if appropriate
+            if is_appropriate_blank_candidate(param, context):
+                # Get the line
+                line_start = code.rfind('\n', 0, param_pos) + 1
+                line_end = code.find('\n', param_pos)
+                if line_end == -1:
+                    line_end = len(code)
+                line = code[line_start:line_end]
+                
+                # Calculate difficulty based on parameter position
+                difficulty = 2  # Default to moderate
+                if i > 0:
+                    difficulty = 3  # Step or end params are harder
+                
+                # Create blank info
+                blank_info = {
+                    "name": f"range_param_{len(potential_blanks)+1}",
+                    "blank_type": "range_params",
+                    "element": param,
+                    "position": param_pos,
+                    "line": line,
+                    "blanks": {
+                        f"blank_{len(potential_blanks)+1}": (param, "_____")
+                    },
+                    "answers": [param],
+                    "difficulty": difficulty,
+                    "educational_value": 0.7,  # High value for range params
+                    "concepts": ["range function", "parameters"],
+                    "context": context
+                }
+                
+                potential_blanks.append(blank_info)
+    
+    # Find list methods
+    method_pattern = r'(\w+)\.(append|extend|insert|remove|pop|clear|index|count|sort|reverse)'
+    for match in re.finditer(method_pattern, code):
+        obj_name = match.group(1)
+        method = match.group(2)
+        method_pos = match.start(2)
+        
+        # Check context
+        context = detect_context(code, method_pos)
+        
+        # Check if appropriate
+        if is_appropriate_blank_candidate(method, context):
+            # Get the line
+            line_start = code.rfind('\n', 0, method_pos) + 1
+            line_end = code.find('\n', method_pos)
+            if line_end == -1:
+                line_end = len(code)
+            line = code[line_start:line_end]
+            
+            # Calculate difficulty
+            difficulty = calculate_blank_difficulty(method, context)
+            
+            # Create blank info
+            blank_info = {
+                "name": f"list_method_{len(potential_blanks)+1}",
+                "blank_type": "list_method",
+                "element": method,
+                "position": method_pos,
+                "line": line,
+                "blanks": {
+                    f"blank_{len(potential_blanks)+1}": (method, "_____")
+                },
+                "answers": [method],
+                "difficulty": difficulty,
+                "educational_value": 0.9,  # Very high value for list methods
+                "concepts": ["list methods"],
+                "context": context
+            }
+            
+            potential_blanks.append(blank_info)
+    
+    # Sort by educational value (highest first) 
+    potential_blanks.sort(key=lambda x: x["educational_value"], reverse=True)
+    
+    return potential_blanks
 
 def parse_directory(directory_path: str) -> List[Dict[str, Any]]:
-    #Parse all Python files in a directory into templates.    
+    # Parse all .py and .txt files in a directory into templates.
     templates = []
     
     # Get all files that end with .txt or .py
@@ -305,7 +524,174 @@ def parse_directory(directory_path: str) -> List[Dict[str, Any]]:
     return templates
 
 def save_templates(templates: List[Dict[str, Any]], output_file: str):
-    # Save templates to a JSON file for later use.
+    # Save templates to a JSON file.
     import json
     with open(output_file, 'w') as f:
         json.dump(templates, f, indent=2)
+
+def generate_template_variations(templates: List[Dict[str, Any]], 
+                             max_blanks_per_difficulty: Dict[int, int] = None) -> List[Dict[str, Any]]:
+    # Generate variations for templates at different difficulties.
+    if max_blanks_per_difficulty is None:
+        max_blanks_per_difficulty = {
+            1: 2,  # Easy: up to 2 blanks
+            2: 3,  # Medium: up to 3 blanks
+            3: 4   # Hard: up to 4 blanks
+        }
+    
+    enhanced_templates = []
+    
+    for template in templates:
+        enhanced_template = template.copy()
+        
+        # Get all blank options sorted by educational value
+        blank_options = template["blank_options"]
+        
+        difficulty_variations = {}
+        
+        # Create variations for each difficulty level
+        for difficulty in [1, 2, 3]:
+            max_blanks = max_blanks_per_difficulty[difficulty]
+            
+            # Select appropriate blanks based on difficulty
+            selected_blanks = select_blanks_for_difficulty(blank_options, difficulty, max_blanks)
+            
+            if selected_blanks:
+                # Create a variation
+                variation = {
+                    "difficulty": difficulty,
+                    "blanks": selected_blanks,
+                    "total_blanks": len(selected_blanks),
+                    "concepts_tested": extract_concepts(selected_blanks)
+                }
+                
+                difficulty_variations[difficulty] = variation
+        
+        enhanced_template["difficulty_variations"] = difficulty_variations
+        enhanced_templates.append(enhanced_template)
+    
+    return enhanced_templates
+
+def select_blanks_for_difficulty(blank_options: List[Dict[str, Any]], 
+                               difficulty: int, max_blanks: int) -> List[Dict[str, Any]]:
+    # Choose blanks based on target difficulty level.
+    # Group blanks by location
+    init_blanks = [b for b in blank_options if not b["context"]["in_loop_body"] and not b["context"]["in_condition"]]
+    loop_body_blanks = [b for b in blank_options if b["context"]["in_loop_body"]]
+    condition_blanks = [b for b in blank_options if b["context"]["in_condition"]]
+    
+    # Group blanks by type
+    blank_types = {}
+    for blank in blank_options:
+        blank_type = blank["blank_type"]
+        if blank_type not in blank_types:
+            blank_types[blank_type] = []
+        blank_types[blank_type].append(blank)
+    
+    # Define difficulty-specific types
+    easy_types = ["loop_syntax", "basic_keyword", "variable_name"]
+    medium_types = ["operator", "assignment", "list_method", "loop_variable", "range_params"]
+    hard_types = ["comparison_operator", "accumulation", "if_condition"]
+    
+    selected_blanks = []
+    
+    # For easy difficulty, focus on basics
+    if difficulty == 1:
+        # Select from easy types first
+        for blank_type in easy_types:
+            if blank_type in blank_types and blank_types[blank_type]:
+                candidate = blank_types[blank_type][0]
+                if candidate not in selected_blanks and len(selected_blanks) < max_blanks:
+                    selected_blanks.append(candidate)
+    
+    # For medium difficulty, include some loop operations
+    elif difficulty == 2:
+        # Include loop syntax
+        loop_syntax_blanks = blank_types.get("loop_syntax", [])
+        if loop_syntax_blanks and len(selected_blanks) < max_blanks:
+            selected_blanks.append(loop_syntax_blanks[0])
+        
+        # Include a loop body operation if available
+        for blank_type in ["assignment", "operator"]:
+            candidates = [b for b in blank_options if b["blank_type"] == blank_type and b["context"]["in_loop_body"]]
+            if candidates and len(selected_blanks) < max_blanks:
+                selected_blanks.append(candidates[0])
+        
+        # Include a variable or other element
+        for blank_type in medium_types:
+            if blank_type in blank_types and blank_types[blank_type]:
+                candidates = [b for b in blank_types[blank_type] if b not in selected_blanks]
+                if candidates and len(selected_blanks) < max_blanks:
+                    selected_blanks.append(candidates[0])
+                    break
+    
+    # For hard difficulty, include complex operations
+    else:
+        # Include accumulation and conditions
+        for blank_type in hard_types:
+            if blank_type in blank_types and blank_types[blank_type]:
+                candidate = blank_types[blank_type][0]
+                if candidate not in selected_blanks and len(selected_blanks) < max_blanks:
+                    selected_blanks.append(candidate)
+        
+        # Include loop operations
+        loop_body_operators = [b for b in loop_body_blanks 
+                             if b["blank_type"] in ["operator", "assignment", "accumulation"]]
+        if loop_body_operators and len(selected_blanks) < max_blanks:
+            candidate = next((b for b in loop_body_operators if b not in selected_blanks), None)
+            if candidate:
+                selected_blanks.append(candidate)
+        
+        # Fill remaining slots with any high educational value blanks
+        remaining_slots = max_blanks - len(selected_blanks)
+        if remaining_slots > 0:
+            remaining_candidates = [b for b in blank_options 
+                                  if b not in selected_blanks 
+                                  and b["educational_value"] >= 0.7]
+            if remaining_candidates:
+                selected_blanks.extend(remaining_candidates[:remaining_slots])
+    
+    # Ensure we have at least one blank
+    if not selected_blanks and blank_options:
+        selected_blanks.append(blank_options[0])
+    
+    return selected_blanks
+
+def extract_concepts(blanks: List[Dict[str, Any]]) -> List[str]:
+    # Collect all concepts from a list of blanks.
+    all_concepts = []
+    for blank in blanks:
+        all_concepts.extend(blank["concepts"])
+    
+    # Remove duplicates
+    return list(set(all_concepts))
+
+# For testing
+if __name__ == "__main__":
+    # Test with sample code
+    sample_code = """
+# Program to calculate the sum of numbers from 1 to 100
+total_sum = 0
+for number in range(1, 101):
+    total_sum += number
+print("The sum of numbers from 1 to 100 is:", total_sum)
+"""
+    
+    blanks = identify_potential_blanks(sample_code)
+    print(f"Found {len(blanks)} potential blanks:")
+    for i, blank in enumerate(blanks):
+        print(f"{i+1}. Type: {blank['blank_type']}, Element: '{blank['element']}', " + 
+              f"Educational value: {blank['educational_value']:.2f}, " +
+              f"Difficulty: {blank['difficulty']}")
+    
+    templates = [{"title": "Test Template", "complete_code": sample_code, "blank_options": blanks}]
+    variations = generate_template_variations(templates)
+    
+    print("\nTemplate variations:")
+    for difficulty, variation in variations[0]["difficulty_variations"].items():
+        print(f"\nDifficulty level {difficulty}:")
+        print(f"Total blanks: {variation['total_blanks']}")
+        print(f"Concepts tested: {variation['concepts_tested']}")
+        print("Blanks:")
+        for blank in variation['blanks']:
+            print(f"  - Type: {blank['blank_type']}, Element: '{blank['element']}'")
