@@ -3,16 +3,6 @@ import math
 from typing import Dict, List, Any
 
 def calculate_blank_difficulty(blank_type: str, context: Dict = None) -> float:
-    """
-    Calculate difficulty score for a specific blank type with improved context awareness.
-    
-    Args:
-        blank_type: Type of blank element
-        context: Additional context information
-        
-    Returns:
-        Difficulty score (1-5 scale)
-    """
     # Enhanced blank type difficulty scores
     difficulty_scores = {
         # Syntax elements (easiest)
@@ -65,15 +55,6 @@ def calculate_blank_difficulty(blank_type: str, context: Dict = None) -> float:
     return base_score
 
 def calculate_exercise_difficulty(blanks_metadata: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """
-    Calculate difficulty for an exercise based on blanks metadata.
-    
-    Args:
-        blanks_metadata: List of metadata about blanks
-        
-    Returns:
-        Dictionary with difficulty information
-    """
     if not blanks_metadata:
         return {
             "score": 1.0,
@@ -133,15 +114,6 @@ def calculate_exercise_difficulty(blanks_metadata: List[Dict[str, Any]]) -> Dict
     }
 
 def analyze_exercise(exercise: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Analyze exercise difficulty based on blanks metadata.
-    
-    Args:
-        exercise: Complete exercise dictionary
-        
-    Returns:
-        Exercise with added difficulty analysis
-    """
     # Extract or create metadata about blanks
     blanks_metadata = exercise.get("blanks_metadata", [])
     

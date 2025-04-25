@@ -1,3 +1,4 @@
+# main.py
 import sys
 from content_generator.loop_generator import LoopGenerator
 from data_structures.user_profile import UserProfile
@@ -18,7 +19,7 @@ def run_interactive_demo():
     
     # Initialize templates - this is the new way to load templates
     print("Initializing exercise templates...")
-    generator.initialize_templates("exercise_examples", "enhanced_templates.json")
+    generator.initialize_templates("exercise_examples", "variation_templates.json")
     
     # Get the available patterns from the template generator
     parsed_patterns = list(generator.template_generator.templates.keys())
@@ -94,6 +95,7 @@ def run_interactive_demo():
             print(f"Using random difficulty: {difficulty}")
         
         # Generate exercise with selected difficulty - now passing the difficulty parameter
+        # With variation support, this will select a random variation at the specified difficulty
         try:
             exercise = generator.generate_exercise(pattern, difficulty)
         except Exception as e:

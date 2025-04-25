@@ -1,10 +1,12 @@
+# helper_functions/variation_template_generator.py
 import random
 import json
 import re
 from typing import Dict, List, Any, Optional
 from helper_functions.exercise_parser import generate_template_variations
 
-class EnhancedTemplateGenerator:
+class VariationTemplateGenerator:
+
     
     def __init__(self):
         self.templates = {}
@@ -47,11 +49,14 @@ class EnhancedTemplateGenerator:
         if difficulty not in self.difficulty_levels:
             difficulty = random.choice([1, 2, 3])
         
-        # Check if we have variations already
-        if "difficulty_variations" in template:
-            # Use pre-computed variations
-            if difficulty in template["difficulty_variations"]:
-                variation = template["difficulty_variations"][difficulty]
+        # Check if we have variations for this difficulty
+        if "difficulty_variations" in template and difficulty in template["difficulty_variations"]:
+            # Get all variations for this difficulty
+            variations = template["difficulty_variations"][difficulty]
+            
+            # Choose a random variation
+            if variations:
+                variation = random.choice(variations)
                 
                 # Create code template by applying blanks
                 code_with_blanks, blanks = self._apply_blanks_to_code(
@@ -59,15 +64,28 @@ class EnhancedTemplateGenerator:
                     variation["blanks"]
                 )
                 
+                # Generate blanks metadata
+                blanks_metadata = []
+                for i, blank_info in enumerate(variation["blanks"]):
+                    blanks_metadata.append({
+                        "id": f"blank_{i+1}",
+                        "type": blank_info["blank_type"],
+                        "content": blank_info["element"],
+                        "context": blank_info.get("context", {})
+                    })
+                
                 # Create the exercise
                 exercise = {
                     "title": f"{template['title']} ({self.difficulty_levels[difficulty]})",
                     "pattern": pattern_type,
+                    "variation_id": variation.get("variation_id", "unknown"),
                     "blank_style": f"{len(blanks)}_blanks",
                     "code_template": code_with_blanks,
                     "blanks": blanks,
+                    "blanks_metadata": blanks_metadata,
                     "metadata": {
                         "difficulty": difficulty,
+                        "calculated_difficulty": variation.get("calculated_difficulty", 0),
                         "concepts_tested": variation["concepts_tested"],
                         "estimated_time": 30 * difficulty,
                         "prerequisites": ["basic python syntax"]
@@ -165,6 +183,16 @@ class EnhancedTemplateGenerator:
                     selected_blanks
                 )
                 
+                # Generate blanks metadata
+                blanks_metadata = []
+                for i, blank_info in enumerate(selected_blanks):
+                    blanks_metadata.append({
+                        "id": f"blank_{i+1}",
+                        "type": blank_info["blank_type"],
+                        "content": blank_info["element"],
+                        "context": blank_info.get("context", {})
+                    })
+                
                 # Extract concepts
                 concepts = []
                 for blank in selected_blanks:
@@ -179,6 +207,7 @@ class EnhancedTemplateGenerator:
                     "blank_style": f"{len(blanks)}_blanks",
                     "code_template": code_with_blanks,
                     "blanks": blanks,
+                    "blanks_metadata": blanks_metadata,
                     "metadata": {
                         "difficulty": difficulty,
                         "concepts_tested": concepts,

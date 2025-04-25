@@ -1,6 +1,8 @@
-# helper_functions/enhanced_exercise_parser.py
+# helper_functions/variation_enhanced_parser.py
 import re
 import os
+import random
+import math
 from typing import Dict, List, Any, Tuple
 
 def parse_python_file(file_path: str) -> Dict[str, Any]:
@@ -23,7 +25,7 @@ def parse_python_file(file_path: str) -> Dict[str, Any]:
     return template
 
 def extract_title(file_path: str) -> str:
-    """Extract a title from the file name."""
+    #Extract a title from the file name.
     base_name = os.path.basename(file_path)
     name_without_ext = os.path.splitext(base_name)[0]
     # Convert snake_case to Title Case
@@ -498,7 +500,7 @@ def identify_potential_blanks(code: str) -> List[Dict[str, Any]]:
     return potential_blanks
 
 def parse_directory(directory_path: str) -> List[Dict[str, Any]]:
-    # Parse all .py and .txt files in a directory into templates.
+    #Parse all Python files in a directory into templates.
     templates = []
     
     # Get all files that end with .txt or .py
@@ -524,21 +526,31 @@ def parse_directory(directory_path: str) -> List[Dict[str, Any]]:
     return templates
 
 def save_templates(templates: List[Dict[str, Any]], output_file: str):
-    # Save templates to a JSON file.
+    #Save templates to a JSON file for later use.
     import json
     with open(output_file, 'w') as f:
         json.dump(templates, f, indent=2)
 
-def generate_template_variations(templates: List[Dict[str, Any]], 
-                             max_blanks_per_difficulty: Dict[int, int] = None) -> List[Dict[str, Any]]:
-    # Generate variations for templates at different difficulties.
-    if max_blanks_per_difficulty is None:
-        max_blanks_per_difficulty = {
-            1: 2,  # Easy: up to 2 blanks
-            2: 3,  # Medium: up to 3 blanks
-            3: 4   # Hard: up to 4 blanks
-        }
+def calculate_variation_difficulty(selected_blanks: List[Dict[str, Any]]) -> float:
+    if not selected_blanks:
+        return 1.0  # Default to very easy if no blanks
     
+    # Calculate base difficulty from blank types
+    base_difficulties = [blank["difficulty"] for blank in selected_blanks]
+    avg_difficulty = sum(base_difficulties) / len(base_difficulties)
+    
+    # Apply logarithmic scaling based on number of blanks
+    num_blanks = len(selected_blanks)
+    scaling_factor = 1 + math.log(num_blanks, 10) * 0.5  # Gentle logarithmic scaling
+    
+    # Calculate final score
+    final_score = avg_difficulty * scaling_factor
+    
+    return final_score
+
+def generate_template_variations(templates: List[Dict[str, Any]], 
+                             variations_per_difficulty: int = 3) -> List[Dict[str, Any]]:
+
     enhanced_templates = []
     
     for template in templates:
@@ -549,122 +561,95 @@ def generate_template_variations(templates: List[Dict[str, Any]],
         
         difficulty_variations = {}
         
-        # Create variations for each difficulty level
+        # Generate variations for each difficulty level
         for difficulty in [1, 2, 3]:
-            max_blanks = max_blanks_per_difficulty[difficulty]
+            level_variations = []
             
-            # Select appropriate blanks based on difficulty
-            selected_blanks = select_blanks_for_difficulty(blank_options, difficulty, max_blanks)
+            # Define blank counts and difficulty ranges for each level
+            if difficulty == 1:  # Easy
+                min_blanks, max_blanks = 2, 3
+                target_types = ["loop_syntax", "basic_keyword", "variable_name"]
+                difficulty_range = (1, 2)
+            elif difficulty == 2:  # Medium
+                min_blanks, max_blanks = 2, 4
+                target_types = ["operator", "assignment", "loop_variable", "range_params"]
+                difficulty_range = (2, 3)
+            else:  # Hard
+                min_blanks, max_blanks = 3, 5
+                target_types = ["comparison_operator", "accumulation", "if_condition", "list_method"]
+                difficulty_range = (3, 5)
             
-            if selected_blanks:
-                # Create a variation
-                variation = {
-                    "difficulty": difficulty,
-                    "blanks": selected_blanks,
-                    "total_blanks": len(selected_blanks),
-                    "concepts_tested": extract_concepts(selected_blanks)
-                }
+            # Filter blanks by difficulty and type
+            eligible_blanks = [b for b in blank_options 
+                             if b["difficulty"] >= difficulty_range[0] and
+                                b["difficulty"] <= difficulty_range[1]]
+            
+            # If not enough eligible blanks, expand to other types
+            if len(eligible_blanks) < min_blanks:
+                eligible_blanks = [b for b in blank_options
+                                 if b["difficulty"] >= difficulty_range[0] - 0.5]
+            
+            # Create multiple variations
+            for variation_num in range(variations_per_difficulty):
+                # Determine number of blanks for this variation
+                num_blanks = random.randint(min_blanks, max_blanks)
                 
-                difficulty_variations[difficulty] = variation
+                # Try to create a variation with target types first
+                target_blanks = [b for b in eligible_blanks if b["blank_type"] in target_types]
+                
+                variation_blanks = []
+                if target_blanks and len(target_blanks) >= num_blanks // 2:
+                    # Include some target blanks
+                    selected_target = random.sample(target_blanks, min(len(target_blanks), num_blanks // 2))
+                    variation_blanks.extend(selected_target)
+                
+                # Fill remaining slots with any eligible blanks
+                remaining_slots = num_blanks - len(variation_blanks)
+                if remaining_slots > 0:
+                    # Filter out already selected blanks
+                    remaining_eligible = [b for b in eligible_blanks if b not in variation_blanks]
+                    if remaining_eligible:
+                        additional_blanks = random.sample(remaining_eligible, min(len(remaining_eligible), remaining_slots))
+                        variation_blanks.extend(additional_blanks)
+                
+                # If we still don't have enough, include any blank
+                if len(variation_blanks) < num_blanks:
+                    remaining_all = [b for b in blank_options if b not in variation_blanks]
+                    if remaining_all:
+                        more_blanks = random.sample(remaining_all, min(len(remaining_all), num_blanks - len(variation_blanks)))
+                        variation_blanks.extend(more_blanks)
+                
+                # Check if we have a valid variation
+                if variation_blanks:
+                    # Calculate difficulty
+                    variation_difficulty = calculate_variation_difficulty(variation_blanks)
+                    
+                    # Extract concepts
+                    concepts = []
+                    for blank in variation_blanks:
+                        concepts.extend(blank.get("concepts", []))
+                    concepts = list(set(concepts))  # Remove duplicates
+                    
+                    # Create the variation
+                    variation = {
+                        "variation_id": f"{difficulty}_{variation_num}",
+                        "difficulty": difficulty,
+                        "calculated_difficulty": variation_difficulty,
+                        "blanks": variation_blanks,
+                        "total_blanks": len(variation_blanks),
+                        "concepts_tested": concepts
+                    }
+                    
+                    level_variations.append(variation)
+            
+            # Store variations for this difficulty level
+            if level_variations:
+                difficulty_variations[difficulty] = level_variations
         
         enhanced_template["difficulty_variations"] = difficulty_variations
         enhanced_templates.append(enhanced_template)
     
     return enhanced_templates
-
-def select_blanks_for_difficulty(blank_options: List[Dict[str, Any]], 
-                               difficulty: int, max_blanks: int) -> List[Dict[str, Any]]:
-    # Choose blanks based on target difficulty level.
-    # Group blanks by location
-    init_blanks = [b for b in blank_options if not b["context"]["in_loop_body"] and not b["context"]["in_condition"]]
-    loop_body_blanks = [b for b in blank_options if b["context"]["in_loop_body"]]
-    condition_blanks = [b for b in blank_options if b["context"]["in_condition"]]
-    
-    # Group blanks by type
-    blank_types = {}
-    for blank in blank_options:
-        blank_type = blank["blank_type"]
-        if blank_type not in blank_types:
-            blank_types[blank_type] = []
-        blank_types[blank_type].append(blank)
-    
-    # Define difficulty-specific types
-    easy_types = ["loop_syntax", "basic_keyword", "variable_name"]
-    medium_types = ["operator", "assignment", "list_method", "loop_variable", "range_params"]
-    hard_types = ["comparison_operator", "accumulation", "if_condition"]
-    
-    selected_blanks = []
-    
-    # For easy difficulty, focus on basics
-    if difficulty == 1:
-        # Select from easy types first
-        for blank_type in easy_types:
-            if blank_type in blank_types and blank_types[blank_type]:
-                candidate = blank_types[blank_type][0]
-                if candidate not in selected_blanks and len(selected_blanks) < max_blanks:
-                    selected_blanks.append(candidate)
-    
-    # For medium difficulty, include some loop operations
-    elif difficulty == 2:
-        # Include loop syntax
-        loop_syntax_blanks = blank_types.get("loop_syntax", [])
-        if loop_syntax_blanks and len(selected_blanks) < max_blanks:
-            selected_blanks.append(loop_syntax_blanks[0])
-        
-        # Include a loop body operation if available
-        for blank_type in ["assignment", "operator"]:
-            candidates = [b for b in blank_options if b["blank_type"] == blank_type and b["context"]["in_loop_body"]]
-            if candidates and len(selected_blanks) < max_blanks:
-                selected_blanks.append(candidates[0])
-        
-        # Include a variable or other element
-        for blank_type in medium_types:
-            if blank_type in blank_types and blank_types[blank_type]:
-                candidates = [b for b in blank_types[blank_type] if b not in selected_blanks]
-                if candidates and len(selected_blanks) < max_blanks:
-                    selected_blanks.append(candidates[0])
-                    break
-    
-    # For hard difficulty, include complex operations
-    else:
-        # Include accumulation and conditions
-        for blank_type in hard_types:
-            if blank_type in blank_types and blank_types[blank_type]:
-                candidate = blank_types[blank_type][0]
-                if candidate not in selected_blanks and len(selected_blanks) < max_blanks:
-                    selected_blanks.append(candidate)
-        
-        # Include loop operations
-        loop_body_operators = [b for b in loop_body_blanks 
-                             if b["blank_type"] in ["operator", "assignment", "accumulation"]]
-        if loop_body_operators and len(selected_blanks) < max_blanks:
-            candidate = next((b for b in loop_body_operators if b not in selected_blanks), None)
-            if candidate:
-                selected_blanks.append(candidate)
-        
-        # Fill remaining slots with any high educational value blanks
-        remaining_slots = max_blanks - len(selected_blanks)
-        if remaining_slots > 0:
-            remaining_candidates = [b for b in blank_options 
-                                  if b not in selected_blanks 
-                                  and b["educational_value"] >= 0.7]
-            if remaining_candidates:
-                selected_blanks.extend(remaining_candidates[:remaining_slots])
-    
-    # Ensure we have at least one blank
-    if not selected_blanks and blank_options:
-        selected_blanks.append(blank_options[0])
-    
-    return selected_blanks
-
-def extract_concepts(blanks: List[Dict[str, Any]]) -> List[str]:
-    # Collect all concepts from a list of blanks.
-    all_concepts = []
-    for blank in blanks:
-        all_concepts.extend(blank["concepts"])
-    
-    # Remove duplicates
-    return list(set(all_concepts))
 
 # For testing
 if __name__ == "__main__":
@@ -688,10 +673,13 @@ print("The sum of numbers from 1 to 100 is:", total_sum)
     variations = generate_template_variations(templates)
     
     print("\nTemplate variations:")
-    for difficulty, variation in variations[0]["difficulty_variations"].items():
-        print(f"\nDifficulty level {difficulty}:")
-        print(f"Total blanks: {variation['total_blanks']}")
-        print(f"Concepts tested: {variation['concepts_tested']}")
-        print("Blanks:")
-        for blank in variation['blanks']:
-            print(f"  - Type: {blank['blank_type']}, Element: '{blank['element']}'")
+    for difficulty, level_variations in variations[0]["difficulty_variations"].items():
+        print(f"\nDifficulty level {difficulty} (with {len(level_variations)} variations):")
+        for i, variation in enumerate(level_variations):
+            print(f"  Variation {i+1}:")
+            print(f"  - Calculated difficulty: {variation['calculated_difficulty']:.2f}")
+            print(f"  - Total blanks: {variation['total_blanks']}")
+            print(f"  - Concepts tested: {variation['concepts_tested']}")
+            print("  - Blanks:")
+            for blank in variation['blanks']:
+                print(f"    * Type: {blank['blank_type']}, Element: '{blank['element']}'")

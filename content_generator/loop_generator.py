@@ -2,19 +2,17 @@
 import random
 from typing import Dict, List, Any
 from content_generator.base_generator import ExerciseGenerator
-from helper_functions.template_generator import EnhancedTemplateGenerator
+from helper_functions.template_generator import VariationTemplateGenerator
 from helper_functions.difficulty_analyzer import analyze_exercise
 from helper_functions.exercise_parser import parse_directory, generate_template_variations
 
 class LoopGenerator(ExerciseGenerator):
-    """
-    Enhanced loop generator using improved blank selection with
-    context-aware parsing and template-based exercise generation.
-    """
+    # Enhanced loop generator using improved blank selection with
+    # multiple variations per difficulty level for better variety.
     
     def __init__(self):
-        """Initialize the enhanced template generator"""
-        self.template_generator = EnhancedTemplateGenerator()
+        # Initialize the enhanced template generator
+        self.template_generator = VariationTemplateGenerator()
         self.templates_initialized = False
         self.difficulty_names = {
             1: "Easy",
@@ -23,16 +21,9 @@ class LoopGenerator(ExerciseGenerator):
         }
     
     def initialize_templates(self, exercise_dir: str = "exercise_examples", 
-                           template_file: str = "enhanced_templates.json",
+                           template_file: str = "variation_templates.json",
                            force_reload: bool = False):
-        """
-        Initialize templates from exercise directory or cached file
-        
-        Args:
-            exercise_dir: Directory containing exercise examples
-            template_file: Path to cached template file
-            force_reload: Whether to force reload from exercise directory
-        """
+
         import os
         
         # Skip if already initialized
@@ -53,8 +44,8 @@ class LoopGenerator(ExerciseGenerator):
             print(f"Parsing exercise examples from {exercise_dir}...")
             templates = parse_directory(exercise_dir)
             
-            # Generate variations
-            templates_with_variations = generate_template_variations(templates)
+            # Generate variations with multiple per difficulty level
+            templates_with_variations = generate_template_variations(templates, variations_per_difficulty=3)
             
             # Load into template generator
             self.template_generator.load_templates_from_parser(templates_with_variations)
@@ -67,16 +58,7 @@ class LoopGenerator(ExerciseGenerator):
             print(f"Warning: Exercise directory {exercise_dir} not found")
     
     def generate_exercise(self, pattern: str = "random", difficulty: int = None) -> Dict[str, Any]:
-        """
-        Generate a loop exercise with the specified pattern and difficulty
-        
-        Args:
-            pattern: Pattern type or "random" for a random selection
-            difficulty: Specific difficulty level (1=easy, 2=medium, 3=hard, None=random)
-            
-        Returns:
-            Complete exercise dictionary
-        """
+
         # Initialize templates if not done yet
         self.initialize_templates()
         
@@ -109,15 +91,10 @@ class LoopGenerator(ExerciseGenerator):
         
         try:
             # Generate exercise with the specified difficulty
+            # The variation template generator will automatically choose a random variation
             exercise = self.template_generator.generate_from_template(pattern, difficulty)
             
-            # Add the difficulty name to title if not already there
-            title = exercise['title']
-            difficulty_name = self.difficulty_names.get(difficulty, "")
-            if difficulty_name and "(" not in title:
-                exercise['title'] = f"{title} ({difficulty_name})"
-            
-            # Analyze difficulty (will now use our updated analyzer)
+            # Analyze difficulty (will use our updated analyzer)
             exercise = analyze_exercise(exercise)
             
             return exercise
@@ -125,12 +102,6 @@ class LoopGenerator(ExerciseGenerator):
             raise ValueError(f"Error generating exercise: {e}")
     
     def _generate_fallback_exercise(self) -> Dict[str, Any]:
-        """
-        Generate a fallback exercise if no templates are available
-        
-        Returns:
-            Simple fallback exercise
-        """
         return {
             "title": "Basic For Loop Exercise",
             "pattern": "basic_for",
@@ -146,23 +117,19 @@ class LoopGenerator(ExerciseGenerator):
         }
     
     def format_exercise(self, exercise: Dict[str, Any]) -> str:
-        """
-        Format an exercise for display with improved difficulty info
-        
-        Args:
-            exercise: Exercise dictionary
-            
-        Returns:
-            Formatted string representation of the exercise
-        """
+
         output = "\n" + "=" * 60 + "\n"
         output += f"EXERCISE: {exercise['title']}\n"
+        
+        # Add variation ID if available
+        if 'variation_id' in exercise:
+            output += f"Variation: {exercise['variation_id']}\n"
+        
         output += "-" * 60 + "\n"
         
-        # Display calculated difficulty with better alignment to selected difficulty
+        # Display calculated difficulty
         if 'difficulty_analysis' in exercise:
             diff = exercise['difficulty_analysis']
-            # Map the calculated level to show alignment with the metadata difficulty
             calculated_level = diff['level']
             output += f"Calculated Difficulty: {calculated_level} ({diff['score']})\n"
             output += "-" * 60 + "\n"
