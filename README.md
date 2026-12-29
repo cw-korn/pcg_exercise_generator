@@ -3,6 +3,8 @@
 A command-line program that generates fill-in-the-blank exercises about Python loops. It varies the
 code each time, tracks how you do on each concept, and recommends a difficulty level.
 
+<img src="docs/preview.png" width="600" alt="A terminal session: choosing an exercise and getting a fill-in-the-blank loop">
+
 I built it in March and April 2025 to explore procedural content generation for programming practice.
 
 ## Run
